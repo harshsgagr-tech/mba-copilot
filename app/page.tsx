@@ -7,6 +7,7 @@ import {
   FolderUp,
   Menu,
   MessageSquarePlus,
+  Scale,
   Send,
   Settings,
   Sparkles,
@@ -23,6 +24,7 @@ import SettingsModal, { loadSettings } from './components/SettingsModal';
 import type {
   ChatResponse,
   ChatSettings,
+  Comparison,
   DiagnosticsResult,
   Document,
   DocumentsResponse,
@@ -32,6 +34,7 @@ import type {
 } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { summarizeUploads } from '@/lib/upload-summary';
+import { canCompare, comparisonRequest, questionFor } from '@/lib/compare';
 import {
   DESELECTED_KEY,
   deselectedOf,
@@ -302,6 +305,37 @@ export default function Home() {
       ]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // "Compare without my documents": ask the answer's question again with retrieval off, and
+  // show that reply under the answer drawn from the documents.
+  const comparisonCount = useRef(0);
+  const handleCompare = async (index: number) => {
+    const target = messages[index];
+    const question = questionFor(messages, index);
+    if (!target || question === null) return;
+
+    // The id finds this request's answer again when the reply arrives, even if messages
+    // were added meanwhile, and finds nothing if the chat was cleared.
+    const id = ++comparisonCount.current;
+    const finish = (comparison: Comparison) =>
+      setMessages((prev) => prev.map((m) => (m.comparison?.id === id ? { ...m, comparison } : m)));
+    setMessages((prev) =>
+      prev.map((m) => (m === target ? { ...m, comparison: { id, status: 'loading' } } : m)),
+    );
+
+    try {
+      const res = await fetch('/api/backend/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(comparisonRequest(question, settings)),
+      });
+      if (!res.ok) throw new Error('Failed to get response');
+      const data: ChatResponse = await res.json();
+      finish({ id, status: 'done', answer: data.answer });
+    } catch {
+      finish({ id, status: 'error' });
     }
   };
 
@@ -1006,6 +1040,48 @@ export default function Home() {
                                 </div>
                               ))}
                             </div>
+                          )}
+                        </div>
+                      )}
+                      {canCompare(messages, i) && !msg.comparison && (
+                        <button
+                          onClick={() => handleCompare(i)}
+                          className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-columbia-700 border border-columbia-200 rounded-full px-3 py-1.5 hover:bg-columbia-50 transition-colors"
+                          title="Ask the same model the same question, without searching your documents"
+                        >
+                          <Scale className="w-3.5 h-3.5" />
+                          Compare without my documents
+                        </button>
+                      )}
+                      {msg.comparison && (
+                        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3">
+                          <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-900 uppercase tracking-wide">
+                            <Scale className="w-3.5 h-3.5" />
+                            Same question, without your documents
+                          </p>
+                          <p className="mt-1 text-xs text-amber-800">
+                            The same model answered again with no search of your documents. Check
+                            its facts and figures against the answer above.
+                          </p>
+                          {msg.comparison.status === 'loading' && (
+                            <div className="mt-3 flex gap-1.5" aria-label="Waiting for the comparison">
+                              <div className="w-2 h-2 bg-amber-400 rounded-full loading-dot" />
+                              <div className="w-2 h-2 bg-amber-400 rounded-full loading-dot" />
+                              <div className="w-2 h-2 bg-amber-400 rounded-full loading-dot" />
+                            </div>
+                          )}
+                          {msg.comparison.status === 'done' && (
+                            <div className="markdown-content mt-2 text-slate-700">
+                              <ReactMarkdown>{msg.comparison.answer ?? ''}</ReactMarkdown>
+                            </div>
+                          )}
+                          {msg.comparison.status === 'error' && (
+                            <p className="mt-2 text-xs text-amber-900">
+                              The comparison didn&apos;t come back.{' '}
+                              <button onClick={() => handleCompare(i)} className="underline font-medium">
+                                Try again
+                              </button>
+                            </p>
                           )}
                         </div>
                       )}

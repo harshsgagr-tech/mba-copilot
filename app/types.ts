@@ -5,6 +5,14 @@ export interface Message {
   content: string;
   sources?: Source[];
   weakMatches?: boolean; // No passage reached the minimum relevance: sources are the closest ones
+  comparison?: Comparison; // "Compare without my documents": the same question, no retrieval
+}
+
+/** The same model's answer to the same question with retrieval off (see lib/compare.ts). */
+export interface Comparison {
+  id: number; // Tells one request from another, so a late reply lands on the right answer
+  status: 'loading' | 'done' | 'error';
+  answer?: string;
 }
 
 export interface Source {
