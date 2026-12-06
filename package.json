@@ -10,7 +10,7 @@
     "dev": "next dev",
     "dev:api": "uv run uvicorn serverless.backend.index:app --reload --port 8000",
     "dev:all": "concurrently -k -n web,api -c cyan,magenta \"npm:dev\" \"npm:dev:api\"",
-    "build": "next build",
+    "build": "node scripts/ensure-index.mjs && next build",
     "start": "next start",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
     "test": "npm run test:py && npm run test:js",
